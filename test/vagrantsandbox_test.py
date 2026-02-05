@@ -1,0 +1,61 @@
+import pytest
+from vagrantsandbox.vagrant_sandbox_provider import (
+    VagrantSandboxEnvironment,
+    VagrantSandboxEnvironmentConfig,
+    _run_in_executor,
+)
+import os
+
+
+@pytest.mark.vm_required
+@pytest.mark.asyncio
+async def test_sandbox_up_down():
+    sandboxes = await VagrantSandboxEnvironment.sample_init(
+        "test1",
+        VagrantSandboxEnvironmentConfig(
+            vagrantfile_path=(os.path.dirname(os.path.abspath(__file__)))
+            + "/Vagrantfile.basic"
+        ),
+        {},
+    )
+    sandbox = sandboxes["default"]
+    assert isinstance(sandbox, VagrantSandboxEnvironment)
+    try:
+        # Get raw status
+        await _run_in_executor(sandbox.vagrant.status)
+        await sandbox.sample_cleanup(
+            "test1", VagrantSandboxEnvironmentConfig(), {}, False
+        )
+
+    finally:
+        await _run_in_executor(sandbox.vagrant.destroy)
+
+
+@pytest.mark.vm_required
+@pytest.mark.asyncio
+async def test_readfile_writefile():
+    sandboxes = await VagrantSandboxEnvironment.sample_init(
+        "test1",
+        VagrantSandboxEnvironmentConfig(
+            vagrantfile_path=(os.path.dirname(os.path.abspath(__file__)))
+            + "/Vagrantfile.basic"
+        ),
+        {},
+    )
+    sandbox = sandboxes["default"]
+    assert isinstance(sandbox, VagrantSandboxEnvironment)
+    try:
+        await sandbox.write_file("/tmp/test-contents", "1234")
+
+        ls_output = await sandbox.exec(["ls", "/tmp/test-contents"])
+        assert ls_output.stdout != ""
+
+        assert (await sandbox.exec(["cat", "/tmp/test-contents"])).stdout == "1234"
+
+        assert await sandbox.read_file("/tmp/test-contents") == "1234"
+
+        await sandbox.sample_cleanup(
+            "test1", VagrantSandboxEnvironmentConfig(), {}, False
+        )
+    finally:
+        await _run_in_executor(sandbox.vagrant.destroy)
